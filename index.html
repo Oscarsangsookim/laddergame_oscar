@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🎪 사다리 게임</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      color: white;
+      overflow-x: hidden;
+    }
+
+    /* ── 배경 별 파티클 ── */
+    #bgCanvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── 헤더 ── */
+    header {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 28px 20px 8px;
+    }
+    h1 {
+      font-size: 2.8rem;
+      background: linear-gradient(135deg, #ffd200, #f7971e, #f5576c);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 0 18px rgba(255,200,0,.55));
+      animation: glow 2.5s ease-in-out infinite;
+    }
+    @keyframes glow {
+      0%,100% { filter: drop-shadow(0 0 12px rgba(255,200,0,.5)); }
+      50%      { filter: drop-shadow(0 0 30px rgba(255,200,0,.95)); }
+    }
+    .subtitle {
+      margin-top: 6px;
+      font-size: .95rem;
+      color: rgba(255,255,255,.5);
+      letter-spacing: .04em;
+    }
+
+    /* ── 게임 영역 ── */
+    .game-wrapper {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 20px 50px;
+    }
+
+    /* ── 이름/결과 행 ── */
+    .names-row, .results-row {
+      display: flex;
+      width: 580px;
+      max-width: 95vw;
+      justify-content: space-around;
+    }
+    .names-row { margin-bottom: 4px; }
+    .results-row { margin-top: 4px; }
+
+    /* ── 이름 카드 ── */
+    .name-card {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      border-radius: 12px;
+      padding: 9px 10px;
+      font-size: .95rem;
+      font-weight: 700;
+      text-align: center;
+      min-width: 72px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      user-select: none;
+      transition: transform .25s, box-shadow .25s;
+      box-shadow: 0 4px 15px rgba(102,126,234,.4);
+    }
+    .name-card:hover:not(.done) {
+      transform: translateY(-5px) scale(1.07);
+      box-shadow: 0 10px 28px rgba(102,126,234,.7);
+    }
+    .name-card.selected {
+      background: linear-gradient(135deg, #f093fb, #f5576c);
+      border-color: white;
+      animation: selPulse .75s ease-in-out infinite;
+    }
+    @keyframes selPulse {
+      0%,100% { box-shadow: 0 0 18px rgba(240,147,251,.8); }
+      50%      { box-shadow: 0 0 36px rgba(240,147,251,1); }
+    }
+    .name-card.done {
+      opacity: .4;
+      cursor: default;
+      transform: none !important;
+    }
+
+    /* ── 결과 카드 ── */
+    .result-card {
+      background: linear-gradient(135deg, #1a1a3e, #2d2d6e);
+      border-radius: 12px;
+      padding: 9px 8px;
+      font-size: .85rem;
+      font-weight: 700;
+      text-align: center;
+      min-width: 72px;
+      border: 2px solid rgba(79,172,254,.3);
+      color: rgba(255,255,255,.35);
+      transition: all .5s;
+    }
+    .result-card.revealed {
+      color: #1a1a2e;
+      background: linear-gradient(135deg, #f7971e, #ffd200);
+      border-color: #ffd200;
+      box-shadow: 0 0 22px rgba(255,210,0,.7);
+      animation: revealPop .6s cubic-bezier(.175,.885,.32,1.275);
+    }
+    @keyframes revealPop {
+      0%   { transform: scale(.4) rotate(-12deg); opacity: 0; }
+      70%  { transform: scale(1.18) rotate(4deg); }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    /* ── 캔버스 ── */
+    .canvas-wrapper {
+      position: relative;
+      width: 580px;
+      max-width: 95vw;
+    }
+    #ladderCanvas {
+      width: 100%;
+      border-radius: 15px;
+      background: rgba(255,255,255,.03);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+
+    /* ── 안내 / 버튼 ── */
+    .info-line {
+      font-size: .88rem;
+      color: rgba(255,255,255,.45);
+      margin-top: 12px;
+      letter-spacing: .03em;
+    }
+    .controls {
+      display: flex;
+      gap: 14px;
+      margin-top: 20px;
+    }
+    .btn {
+      padding: 11px 28px;
+      border: none;
+      border-radius: 30px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: transform .25s, box-shadow .25s;
+    }
+    .btn-reveal {
+      background: linear-gradient(135deg, #43e97b, #38f9d7);
+      color: #1a1a2e;
+      box-shadow: 0 4px 18px rgba(67,233,123,.45);
+    }
+    .btn-reveal:hover:not(:disabled) {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 28px rgba(67,233,123,.7);
+    }
+    .btn-reveal:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-reset {
+      background: linear-gradient(135deg, #4facfe, #00f2fe);
+      color: #1a1a2e;
+      box-shadow: 0 4px 18px rgba(79,172,254,.4);
+    }
+    .btn-reset:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 28px rgba(79,172,254,.7);
+    }
+
+    /* ── 결과 팝업 오버레이 ── */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.72);
+      backdrop-filter: blur(6px);
+      z-index: 300;
+      justify-content: center;
+      align-items: center;
+    }
+    .overlay.show { display: flex; }
+    .popup {
+      background: linear-gradient(135deg, #0f0c29, #302b63);
+      border: 2px solid rgba(255,200,0,.55);
+      border-radius: 24px;
+      padding: 48px 60px;
+      text-align: center;
+      max-width: 400px;
+      width: 90%;
+      box-shadow: 0 0 70px rgba(255,200,0,.3);
+      animation: popIn .5s cubic-bezier(.175,.885,.32,1.275);
+    }
+    @keyframes popIn {
+      0%   { transform: scale(0) rotate(-10deg); opacity: 0; }
+      100% { transform: scale(1) rotate(0deg);   opacity: 1; }
+    }
+    .popup-emoji  { font-size: 5rem; display: block; margin-bottom: 8px; }
+    .popup-name   { font-size: 2rem; font-weight: 700; color: #ffd200; margin-bottom: 6px; }
+    .popup-label  { font-size: 1rem; color: rgba(255,255,255,.55); margin-bottom: 12px; }
+    .popup-result { font-size: 2rem; font-weight: 700; color: #f093fb; margin-bottom: 28px; }
+    .btn-ok {
+      background: linear-gradient(135deg, #f093fb, #f5576c);
+      color: white;
+      box-shadow: 0 4px 18px rgba(240,147,251,.5);
+      padding: 11px 32px;
+      border: none;
+      border-radius: 30px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: transform .25s, box-shadow .25s;
+    }
+    .btn-ok:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 28px rgba(240,147,251,.8);
+    }
+
+    /* ── 콘페티 캔버스 ── */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 200;
+    }
+
+    /* ── 화면 흔들기 ── */
+    .shake { animation: shakeAnim .45s ease-in-out; }
+    @keyframes shakeAnim {
+      0%,100% { transform: translate(0,0) rotate(0); }
+      20%      { transform: translate(-10px,2px) rotate(-1deg); }
+      40%      { transform: translate(10px,-2px) rotate(1deg); }
+      60%      { transform: translate(-7px,1px) rotate(-.5deg); }
+      80%      { transform: translate(7px,-1px) rotate(.5deg); }
+    }
+
+    /* ── 관리자 설정 패널 ── */
+    .admin-toggle {
+      background: none;
+      border: 1.5px solid rgba(255,255,255,.25);
+      color: rgba(255,255,255,.55);
+      border-radius: 20px;
+      padding: 7px 18px;
+      font-size: .85rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all .25s;
+      margin-top: 14px;
+    }
+    .admin-toggle:hover {
+      border-color: rgba(255,255,255,.6);
+      color: white;
+      background: rgba(255,255,255,.07);
+    }
+    .admin-toggle.open {
+      border-color: #a78bfa;
+      color: #c4b5fd;
+      background: rgba(167,139,250,.1);
+    }
+
+    .admin-panel {
+      width: 580px;
+      max-width: 95vw;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(167,139,250,.3);
+      border-radius: 16px;
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height .4s cubic-bezier(.4,0,.2,1), padding .4s;
+      padding: 0 24px;
+    }
+    .admin-panel.open {
+      max-height: 340px;
+      padding: 20px 24px 22px;
+    }
+
+    .admin-panel h3 {
+      font-size: .9rem;
+      font-weight: 700;
+      color: #c4b5fd;
+      margin-bottom: 14px;
+      letter-spacing: .04em;
+    }
+
+    .admin-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .admin-input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .admin-input-group label {
+      font-size: .75rem;
+      color: rgba(255,255,255,.45);
+      font-weight: 600;
+      letter-spacing: .03em;
+    }
+    .admin-input-group input {
+      background: rgba(255,255,255,.08);
+      border: 1.5px solid rgba(167,139,250,.35);
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: .9rem;
+      font-family: inherit;
+      color: white;
+      outline: none;
+      transition: border-color .2s, background .2s;
+    }
+    .admin-input-group input:focus {
+      border-color: #a78bfa;
+      background: rgba(167,139,250,.12);
+    }
+    .admin-input-group input::placeholder { color: rgba(255,255,255,.25); }
+
+    .btn-admin-save {
+      background: linear-gradient(135deg, #a78bfa, #7c3aed);
+      color: white;
+      box-shadow: 0 4px 16px rgba(167,139,250,.4);
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 25px;
+      font-size: .95rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: transform .25s, box-shadow .25s;
+    }
+    .btn-admin-save:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(167,139,250,.65);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<header>
+  <h1>🎪 사다리 게임 🎪</h1>
+  <p class="subtitle">이름을 클릭하면 운명이 펼쳐집니다!</p>
+</header>
+
+<div class="game-wrapper">
+  <div class="names-row"   id="namesRow"></div>
+  <div class="canvas-wrapper">
+    <canvas id="ladderCanvas" width="580" height="380"></canvas>
+  </div>
+  <div class="results-row" id="resultsRow"></div>
+
+  <p class="info-line" id="infoLine">👆 이름 카드를 클릭하세요!</p>
+
+  <div class="controls">
+    <button class="btn btn-reveal" id="btnRevealAll" onclick="revealAll()">✨ 전체 공개</button>
+    <button class="btn btn-reset"  onclick="resetGame()">🔄 새 게임</button>
+  </div>
+
+  <button class="admin-toggle" id="adminToggle" onclick="toggleAdmin()">⚙️ 결과 항목 편집</button>
+
+  <div class="admin-panel" id="adminPanel">
+    <h3>⚙️ 결과 항목 직접 입력</h3>
+    <div class="admin-inputs" id="adminInputs"></div>
+    <button class="btn-admin-save" onclick="saveAdmin()">✅ 저장하고 새 게임 시작</button>
+  </div>
+</div>
+
+<!-- 결과 팝업 -->
+<div class="overlay" id="overlay">
+  <div class="popup" id="popup">
+    <span class="popup-emoji"  id="popupEmoji">🎉</span>
+    <div class="popup-name"    id="popupName"></div>
+    <div class="popup-label">의 결과는…</div>
+    <div class="popup-result"  id="popupResult"></div>
+    <button class="btn-ok" onclick="closeOverlay()">확인! 🎊</button>
+  </div>
+</div>
+
+<canvas id="confettiCanvas"></canvas>
+
+<script>
+/* ═══════════════════════════════════════════
+   데이터
+═══════════════════════════════════════════ */
+const PARTICIPANTS = ['흥대디', '허당맘', '나나걸', '통통후'];
+let   RESULT_ITEMS = ['🍗 치킨 사기!', '😈 벌칙 수행!', '👑 오늘의 MVP!', '🎁 선물 받기!'];
+const PATH_COLORS  = ['#ffd200', '#f093fb', '#4facfe', '#43e97b'];
+
+function getResultEmoji(result) {
+  // 텍스트 앞에 오는 이모지 추출 (없으면 기본값)
+  const m = result.match(/^\p{Emoji}/u);
+  return m ? m[0] : '🎉';
+}
+
+/* ═══════════════════════════════════════════
+   배경 별 파티클
+═══════════════════════════════════════════ */
+(function initBg() {
+  const bg = document.getElementById('bgCanvas');
+  const bc = bg.getContext('2d');
+  const stars = [];
+  function resize() { bg.width = innerWidth; bg.height = innerHeight; }
+  resize();
+  window.addEventListener('resize', resize);
+  for (let i = 0; i < 140; i++) {
+    stars.push({
+      x: Math.random(), y: Math.random(),
+      r: Math.random() * 1.5 + .3,
+      a: Math.random(), da: (Math.random() - .5) * .007
+    });
+  }
+  (function tick() {
+    bc.clearRect(0, 0, bg.width, bg.height);
+    for (const s of stars) {
+      s.a = Math.max(.05, Math.min(1, s.a + s.da));
+      if (s.a <= .05 || s.a >= 1) s.da *= -1;
+      bc.beginPath();
+      bc.arc(s.x * bg.width, s.y * bg.height, s.r, 0, Math.PI * 2);
+      bc.fillStyle = `rgba(255,255,255,${s.a})`;
+      bc.fill();
+    }
+    requestAnimationFrame(tick);
+  })();
+})();
+
+/* ═══════════════════════════════════════════
+   캔버스 & 레이아웃 상수
+═══════════════════════════════════════════ */
+const canvas = document.getElementById('ladderCanvas');
+const ctx    = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const COLS    = PARTICIPANTS.length;
+const PAD_X   = 75, TOP_Y = 18, BOT_Y = 362;
+const N_LEVELS = 9;
+
+function getX(col) {
+  return PAD_X + col * (W - 2 * PAD_X) / (COLS - 1);
+}
+
+/* ═══════════════════════════════════════════
+   사다리 생성 & 경로 추적
+═══════════════════════════════════════════ */
+let rungs = [], shuffledResults = [], playerPaths = [];
+let playerDone  = Array(COLS).fill(false);
+let isAnimating = false;
+let revealingAll = false;
+
+function generateLadder() {
+  rungs = [];
+  for (let lv = 0; lv < N_LEVELS; lv++) {
+    const y = TOP_Y + (lv + 1) * (BOT_Y - TOP_Y) / (N_LEVELS + 1);
+    const used = new Set();
+    for (let c = 0; c < COLS - 1; c++) {
+      if (!used.has(c) && !used.has(c + 1) && Math.random() > .42) {
+        rungs.push({ col: c, y });
+        used.add(c); used.add(c + 1);
+      }
+    }
+  }
+}
+
+function tracePath(startCol) {
+  let col = startCol;
+  const pts = [{ x: getX(col), y: TOP_Y }];
+  const levels = [...new Set(rungs.map(r => r.y))].sort((a, b) => a - b);
+  for (const y of levels) {
+    pts.push({ x: getX(col), y });
+    const right = rungs.find(r => r.y === y && r.col === col);
+    const left  = rungs.find(r => r.y === y && r.col === col - 1);
+    if (right) { col++; pts.push({ x: getX(col), y }); }
+    else if (left) { col--; pts.push({ x: getX(col), y }); }
+  }
+  pts.push({ x: getX(col), y: BOT_Y });
+  return { pts, finalCol: col };
+}
+
+/* ═══════════════════════════════════════════
+   그리기
+═══════════════════════════════════════════ */
+function drawBase() {
+  // 세로선
+  for (let i = 0; i < COLS; i++) {
+    const x = getX(i);
+    const g = ctx.createLinearGradient(0, TOP_Y, 0, BOT_Y);
+    g.addColorStop(0, 'rgba(160,160,255,.65)');
+    g.addColorStop(1, 'rgba(100,100,200,.35)');
+    ctx.beginPath(); ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.moveTo(x, TOP_Y); ctx.lineTo(x, BOT_Y); ctx.stroke();
+  }
+  // 가로 연결
+  for (const r of rungs) {
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(160,160,255,.5)';
+    ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.moveTo(getX(r.col), r.y); ctx.lineTo(getX(r.col + 1), r.y); ctx.stroke();
+  }
+}
+
+function drawGlowPath(pts, progress, color) {
+  if (!pts || pts.length < 2) return;
+  let total = 0;
+  const segs = [];
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i].x - pts[i-1].x, dy = pts[i].y - pts[i-1].y;
+    const l = Math.sqrt(dx*dx + dy*dy);
+    segs.push(l); total += l;
+  }
+  const target = total * progress;
+  let acc = 0, dotX = pts[0].x, dotY = pts[0].y;
+
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = 5;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.shadowColor = color; ctx.shadowBlur = 22;
+  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+
+  for (let i = 1; i < pts.length; i++) {
+    const rem = target - acc, l = segs[i-1];
+    if (rem <= 0) break;
+    if (rem >= l) {
+      ctx.lineTo(pts[i].x, pts[i].y);
+      dotX = pts[i].x; dotY = pts[i].y; acc += l;
+    } else {
+      const t = rem / l;
+      dotX = pts[i-1].x + (pts[i].x - pts[i-1].x) * t;
+      dotY = pts[i-1].y + (pts[i].y - pts[i-1].y) * t;
+      ctx.lineTo(dotX, dotY); break;
+    }
+  }
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  // 글로우 볼
+  const rg = ctx.createRadialGradient(dotX, dotY, 0, dotX, dotY, 14);
+  rg.addColorStop(0, 'white');
+  rg.addColorStop(.4, color);
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg;
+  ctx.beginPath(); ctx.arc(dotX, dotY, 14, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawStaticPath(pts, color) {
+  if (!pts || pts.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = 4;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.shadowColor = color; ctx.shadowBlur = 10;
+  ctx.globalAlpha = .65;
+  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.stroke(); ctx.restore();
+}
+
+function redraw() {
+  ctx.clearRect(0, 0, W, H);
+  drawBase();
+  for (let i = 0; i < COLS; i++) {
+    if (playerDone[i] && playerPaths[i]) {
+      drawStaticPath(playerPaths[i].pts, PATH_COLORS[i]);
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════
+   애니메이션
+═══════════════════════════════════════════ */
+function animatePath(idx, onDone) {
+  const path = playerPaths[idx];
+  if (!path) return;
+  isAnimating = true;
+  const color = PATH_COLORS[idx];
+  const dur = 1700;
+  const t0  = performance.now();
+  playMoveSound();
+
+  function frame(now) {
+    const p = Math.min((now - t0) / dur, 1);
+    const e = p < .5 ? 2*p*p : -1 + (4 - 2*p)*p; // ease in-out
+    redraw();
+    drawGlowPath(path.pts, e, color);
+    if (p < 1) { requestAnimationFrame(frame); }
+    else {
+      playerDone[idx] = true;
+      redraw();
+      isAnimating = false;
+      if (onDone) onDone();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ═══════════════════════════════════════════
+   플레이어 선택 & 결과
+═══════════════════════════════════════════ */
+function selectPlayer(idx) {
+  if (isAnimating || playerDone[idx] || revealingAll) return;
+
+  document.getElementById(`name-${idx}`).classList.add('selected');
+
+  animatePath(idx, () => {
+    document.getElementById(`name-${idx}`).classList.remove('selected');
+    document.getElementById(`name-${idx}`).classList.add('done');
+    const fc = playerPaths[idx].finalCol;
+    revealResultCard(fc);
+    setTimeout(() => showPopup(PARTICIPANTS[idx], shuffledResults[fc]), 350);
+  });
+}
+
+function revealResultCard(col) {
+  const card = document.getElementById(`result-${col}`);
+  if (!card || card.classList.contains('revealed')) return;
+  card.textContent = shuffledResults[col];
+  card.classList.add('revealed');
+}
+
+function showPopup(name, result) {
+  document.getElementById('popupName').textContent   = name;
+  document.getElementById('popupResult').textContent = result;
+  document.getElementById('popupEmoji').textContent  = getResultEmoji(result);
+  document.getElementById('overlay').classList.add('show');
+  document.body.classList.add('shake');
+  setTimeout(() => document.body.classList.remove('shake'), 500);
+  launchConfetti();
+  playSuccessSound();
+}
+
+function closeOverlay() {
+  document.getElementById('overlay').classList.remove('show');
+  stopConfetti();
+  if (revealingAll) continueRevealAll();
+}
+
+/* ── 전체 공개 ── */
+let revealQueue = [];
+function revealAll() {
+  if (isAnimating || revealingAll) return;
+  revealingAll = true;
+  document.getElementById('btnRevealAll').disabled = true;
+  revealQueue = [];
+  for (let i = 0; i < COLS; i++) { if (!playerDone[i]) revealQueue.push(i); }
+  continueRevealAll();
+}
+function continueRevealAll() {
+  if (revealQueue.length === 0) { revealingAll = false; return; }
+  const idx = revealQueue.shift();
+  document.getElementById(`name-${idx}`).classList.add('selected');
+  animatePath(idx, () => {
+    document.getElementById(`name-${idx}`).classList.remove('selected');
+    document.getElementById(`name-${idx}`).classList.add('done');
+    const fc = playerPaths[idx].finalCol;
+    revealResultCard(fc);
+    setTimeout(() => showPopup(PARTICIPANTS[idx], shuffledResults[fc]), 350);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   UI 구성
+═══════════════════════════════════════════ */
+function setupUI() {
+  const nr = document.getElementById('namesRow');
+  const rr = document.getElementById('resultsRow');
+  nr.innerHTML = ''; rr.innerHTML = '';
+
+  PARTICIPANTS.forEach((name, i) => {
+    const d = document.createElement('div');
+    d.className = 'name-card'; d.textContent = name;
+    d.id = `name-${i}`; d.onclick = () => selectPlayer(i);
+    nr.appendChild(d);
+  });
+
+  shuffledResults.forEach((_, i) => {
+    const d = document.createElement('div');
+    d.className = 'result-card'; d.textContent = '?';
+    d.id = `result-${i}`; rr.appendChild(d);
+  });
+
+  document.getElementById('btnRevealAll').disabled = false;
+}
+
+/* ═══════════════════════════════════════════
+   게임 초기화
+═══════════════════════════════════════════ */
+function initGame() {
+  generateLadder();
+  shuffledResults = [...RESULT_ITEMS].sort(() => Math.random() - .5);
+  playerPaths = [];
+  for (let i = 0; i < COLS; i++) playerPaths.push(tracePath(i));
+  playerDone = Array(COLS).fill(false);
+  isAnimating = false;
+  revealingAll = false;
+  revealQueue = [];
+}
+
+function resetGame() {
+  stopConfetti();
+  document.getElementById('overlay').classList.remove('show');
+  initGame();
+  setupUI();
+  redraw();
+}
+
+/* ═══════════════════════════════════════════
+   콘페티
+═══════════════════════════════════════════ */
+const confC = document.getElementById('confettiCanvas');
+const confX = confC.getContext('2d');
+let confParts = [], confAnimId = null;
+
+function resizeConf() { confC.width = innerWidth; confC.height = innerHeight; }
+resizeConf(); window.addEventListener('resize', resizeConf);
+
+function launchConfetti() {
+  const colors = ['#ffd200','#f093fb','#4facfe','#43e97b','#f5576c','#fee140','#a18cd1'];
+  confParts = Array.from({ length: 140 }, () => ({
+    x: Math.random() * confC.width, y: -15,
+    size: Math.random() * 10 + 5,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    vx: (Math.random() - .5) * 7,
+    vy: Math.random() * 4 + 2,
+    rot: Math.random() * 360,
+    rotV: (Math.random() - .5) * 12,
+    shape: Math.random() > .5 ? 'rect' : 'circle',
+    op: 1
+  }));
+  if (confAnimId) cancelAnimationFrame(confAnimId);
+  tickConf();
+}
+
+function tickConf() {
+  confX.clearRect(0, 0, confC.width, confC.height);
+  confParts = confParts.filter(p => p.op > .02);
+  for (const p of confParts) {
+    p.x += p.vx; p.y += p.vy; p.rot += p.rotV; p.vy += .12;
+    if (p.y > confC.height * .75) p.op -= .025;
+    confX.save(); confX.globalAlpha = p.op; confX.fillStyle = p.color;
+    confX.translate(p.x, p.y); confX.rotate(p.rot * Math.PI / 180);
+    if (p.shape === 'rect') confX.fillRect(-p.size/2, -p.size/4, p.size, p.size/2);
+    else { confX.beginPath(); confX.arc(0, 0, p.size/2, 0, Math.PI*2); confX.fill(); }
+    confX.restore();
+  }
+  if (confParts.length) confAnimId = requestAnimationFrame(tickConf);
+  else confX.clearRect(0, 0, confC.width, confC.height);
+}
+
+function stopConfetti() {
+  if (confAnimId) { cancelAnimationFrame(confAnimId); confAnimId = null; }
+  confX.clearRect(0, 0, confC.width, confC.height);
+  confParts = [];
+}
+
+/* ═══════════════════════════════════════════
+   Web Audio 효과음
+═══════════════════════════════════════════ */
+let ac = null;
+function getAC() { if (!ac) ac = new (AudioContext || webkitAudioContext)(); return ac; }
+
+function tone(freq, dur, type = 'sine', vol = .18, delay = 0) {
+  try {
+    const a = getAC(), osc = a.createOscillator(), g = a.createGain();
+    osc.connect(g); g.connect(a.destination);
+    osc.type = type; osc.frequency.setValueAtTime(freq, a.currentTime + delay);
+    g.gain.setValueAtTime(vol, a.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(.001, a.currentTime + delay + dur);
+    osc.start(a.currentTime + delay); osc.stop(a.currentTime + delay + dur);
+  } catch(e) {}
+}
+
+function playMoveSound() {
+  [200, 260, 320, 390, 460].forEach((f, i) => tone(f, .14, 'sine', .14, i * .075));
+}
+
+function playSuccessSound() {
+  [[523,.1],[659,.1],[784,.1],[1047,.5]].reduce((t, [f, d]) => {
+    tone(f, d, 'sine', .22, t); return t + d * .88;
+  }, 0);
+}
+
+/* ═══════════════════════════════════════════
+   관리자 설정 패널
+═══════════════════════════════════════════ */
+function buildAdminInputs() {
+  const container = document.getElementById('adminInputs');
+  container.innerHTML = '';
+  RESULT_ITEMS.forEach((val, i) => {
+    const group = document.createElement('div');
+    group.className = 'admin-input-group';
+    group.innerHTML = `
+      <label>결과 ${i + 1}</label>
+      <input id="adminInput-${i}" type="text" value="${val}" placeholder="결과 ${i + 1} 입력" maxlength="20" />
+    `;
+    container.appendChild(group);
+  });
+}
+
+function toggleAdmin() {
+  const panel  = document.getElementById('adminPanel');
+  const toggle = document.getElementById('adminToggle');
+  const isOpen = panel.classList.contains('open');
+  if (!isOpen) buildAdminInputs();
+  panel.classList.toggle('open');
+  toggle.classList.toggle('open');
+  toggle.textContent = isOpen ? '⚙️ 결과 항목 편집' : '✖ 닫기';
+}
+
+function saveAdmin() {
+  const inputs = RESULT_ITEMS.map((_, i) => {
+    const el = document.getElementById(`adminInput-${i}`);
+    return el && el.value.trim() ? el.value.trim() : RESULT_ITEMS[i];
+  });
+  RESULT_ITEMS = inputs;
+
+  // 패널 닫기
+  document.getElementById('adminPanel').classList.remove('open');
+  const toggle = document.getElementById('adminToggle');
+  toggle.classList.remove('open');
+  toggle.textContent = '⚙️ 결과 항목 편집';
+
+  resetGame();
+}
+
+/* ═══════════════════════════════════════════
+   시작!
+═══════════════════════════════════════════ */
+resetGame();
+</script>
+</body>
+</html>
