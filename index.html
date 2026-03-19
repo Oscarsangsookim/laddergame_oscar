@@ -294,6 +294,11 @@
       max-height: 340px;
       padding: 20px 24px 22px;
     }
+    @media (max-width: 600px) {
+      .admin-panel.open {
+        max-height: 500px;
+      }
+    }
 
     .admin-panel h3 {
       font-size: .9rem;
@@ -308,6 +313,12 @@
       grid-template-columns: 1fr 1fr;
       gap: 10px;
       margin-bottom: 16px;
+    }
+    @media (max-width: 600px) {
+      .admin-inputs {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
     }
     .admin-input-group {
       display: flex;
